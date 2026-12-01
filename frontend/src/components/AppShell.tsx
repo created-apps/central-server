@@ -20,6 +20,7 @@ const Icon = ({ d, className = "h-[18px] w-[18px]" }: { d: string; className?: s
 const ICONS = {
   dashboard: "M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z",
   groups: "M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z",
+  intake: "M15 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M8.5 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM19 8v6M16 11h6",
   mentors: "M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM21 19v-1a4 4 0 0 0-3-3.9M15.5 3.1a3.5 3.5 0 0 1 0 6.8",
   logout: "M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4",
   search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5",
@@ -29,6 +30,7 @@ const ICONS = {
 const NAV = [
   { href: "/", label: "Dashboard", icon: ICONS.dashboard, match: (p: string) => p === "/" || p.startsWith("/students") },
   { href: "/groups", label: "Groups", icon: ICONS.groups, match: (p: string) => p.startsWith("/groups") },
+  { href: "/intake", label: "Intake", icon: ICONS.intake, match: (p: string) => p.startsWith("/intake") },
   { href: "/mentors", label: "Mentors", icon: ICONS.mentors, match: (p: string) => p.startsWith("/mentors") },
 ];
 

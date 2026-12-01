@@ -14,7 +14,7 @@ import {
   SrmDialog,
 } from "@/components/groups/ActionDialogs";
 import { StageBadge, StopOperationsButton, StoppedBadge, StoppedNotice } from "@/components/groups/shared";
-import { Badge, Button, CopyButton, Dialog, Field, inputClass, toast } from "@/components/ui";
+import { Avatar, Badge, Button, CopyButton, Dialog, Field, inputClass, toast } from "@/components/ui";
 import { fmtDate } from "@/lib/milestones";
 import {
   ACTION_LABELS,
@@ -23,6 +23,7 @@ import {
   relativeTime,
   useCase,
   useCaseActions,
+  useCaseStudents,
   useMentors,
   usePocOwners,
   useQueue,
@@ -331,6 +332,41 @@ function EditPhone({ groupCase, role, onClose, onDone }: { groupCase: GroupCase;
   );
 }
 
+/** Everyone on the group's roster. A group can hold several students; one is primary. */
+function StudentsPanel({ caseId }: { caseId: string }) {
+  const { data, isLoading } = useCaseStudents(caseId);
+  const students = (data ?? []).filter((s) => s.status !== "REMOVED");
+  return (
+    <Card title="Students" right={data ? <Badge className="bg-soft text-muted">{students.length}</Badge> : null}>
+      {isLoading ? (
+        <div className="h-16 animate-pulse rounded-2xl bg-soft" />
+      ) : students.length === 0 ? (
+        <p className="text-sm text-muted">No roster recorded for this group.</p>
+      ) : (
+        <ul className="space-y-2">
+          {students.map((st) => (
+            <li key={st.id} className="flex items-start gap-3 rounded-2xl border border-line p-3">
+              <Avatar name={st.student_name} size="sm" />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="truncate text-sm font-medium">{st.student_name}</p>
+                  {st.is_primary && <Badge className="bg-accent text-on-accent">Primary</Badge>}
+                </div>
+                <p className="truncate text-xs text-muted">
+                  {st.student_email ?? "No email"} · {st.student_phone ? formatPhone(st.student_phone) : "No phone"}
+                </p>
+                <p className="truncate text-xs text-muted">
+                  Parent: {st.parent_name ?? "Unknown"} · {st.parent_phone ? formatPhone(st.parent_phone) : "No phone"}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
 function Contacts({ groupCase, onDone }: { groupCase: GroupCase; onDone: () => void }) {
   const isAdmin = useIsAdmin();
   const [editing, setEditing] = useState<"student" | "parent" | null>(null);
@@ -451,6 +487,7 @@ export default function GroupPage({ params }: { params: Promise<{ id: string }> 
           <Activity actions={actions} loading={actionsLoading} />
         </div>
         <div className="space-y-5">
+          <StudentsPanel caseId={groupCase.id} />
           <Contacts groupCase={groupCase} onDone={refresh} />
           <Card title="Group details">
             <dl className="space-y-2 text-sm">
