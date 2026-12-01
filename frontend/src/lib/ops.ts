@@ -75,6 +75,39 @@ export interface PocOwner {
   email: string | null;
 }
 
+/** One student on a group's roster. A group can hold several; one is primary. */
+export interface CaseStudent {
+  id: string;
+  case_id: string;
+  intake_row_id: string | null;
+  student_name: string;
+  student_phone: string | null;
+  student_email: string | null;
+  parent_name: string | null;
+  parent_phone: string | null;
+  parent_email: string | null;
+  is_primary: boolean;
+  status: "ACTIVE" | "REMOVED";
+  added_at: string;
+}
+
+/** An intake-sheet row not yet placed in a group. */
+export interface IntakeStudent {
+  id: string;
+  sheet_id: string;
+  sheet_tab: string;
+  row_number: number;
+  student_name: string;
+  student_email: string | null;
+  student_phone: string;
+  parent_name: string | null;
+  parent_email: string | null;
+  parent_phone: string | null;
+  project_name: string | null;
+  program_code: ProgramCode | null;
+  created_at: string;
+}
+
 export interface Mentor {
   name: string;
   intro: string;
@@ -232,6 +265,11 @@ export const ops = {
     request<GroupCase>(`/api/cases/${enc(caseId)}/programme`, { method: "PUT", body: JSON.stringify({ program_code: programCode }) }),
   assignPocOwner: (caseId: string, pocOwnerId: string) =>
     request<{ case: GroupCase; owner: PocOwner; assigned: boolean }>(`/api/cases/${enc(caseId)}/poc-owner`, post({ poc_owner_id: pocOwnerId })),
+  createIntakeRoster: (body: { intake_row_ids: string[]; primary_intake_row_id: string; program_code: ProgramCode; project_name?: string }) =>
+    request<{ case_registered: boolean; chat_id: string; group_name: string; invite_link?: string | null; warning?: string }>(
+      "/api/intake-rosters",
+      post(body),
+    ),
   assignResearchMentor: (caseId: string, mentor: string, variant?: string) =>
     request<{ case: GroupCase; held: boolean; warnings: string[] }>(
       `/api/cases/${enc(caseId)}/research-mentor`,
@@ -262,6 +300,8 @@ export const useCaseActions = (id: string) => useSWR(["case-actions", id], () =>
 export const useQueue = (id: string) => useSWR(["queue", id], () => request<QueuedAction[]>(`/api/cases/${enc(id)}/queue`));
 export const useMentors = () => useSWR("mentors", () => request<Mentor[]>("/api/mentors"));
 export const usePocOwners = () => useSWR("poc-owners", () => request<PocOwner[]>("/api/poc-owners"));
+export const useCaseStudents = (id: string) => useSWR(["case-students", id], () => request<CaseStudent[]>(`/api/cases/${enc(id)}/students`));
+export const useIntakeStudents = () => useSWR("intake-students", () => request<IntakeStudent[]>("/api/intake-students"));
 export const useProjectSetup = (id: string | null) =>
   useSWR(id ? ["project-setup", id] : null, () => request<ProjectSetup | null>(`/api/cases/${enc(id as string)}/project-setup`));
 export const useCurriculumSubjects = () =>
