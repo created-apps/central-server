@@ -482,7 +482,7 @@ export function ProjectSetupDialog({ groupCase, open, onClose, onDone }: Props) 
 
 // ---------------------------------------------------------------- Programme
 
-/** Chosen before anything else; copied to COSMIC as program_enrolled. */
+/** Chosen before anything else; added to the student's COSMIC programme memberships. */
 export function ProgrammeDialog({ groupCase, open, onClose, onDone }: Props) {
   const [value, setValue] = useState<ProgramCode | "">("");
   const [pending, setPending] = useState(false);
@@ -522,7 +522,7 @@ export function ProgrammeDialog({ groupCase, open, onClose, onDone }: Props) {
         </>
       }
     >
-      <Field label="Programme code" hint="Saved in Assessment Automations and copied to COSMIC as program_enrolled.">
+      <Field label="Programme code" hint="Saved here, added to the student's COSMIC programme memberships, and attached to this project's programme rules.">
         <select value={value} onChange={(e) => setValue(e.target.value as ProgramCode)} className={inputClass}>
           <option value="">Select PPP, RBP or CMP</option>
           {PROGRAM_CODES.map((c) => (
