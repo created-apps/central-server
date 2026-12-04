@@ -19,6 +19,7 @@ import { fmtDate } from "@/lib/milestones";
 import {
   ACTION_LABELS,
   formatPhone,
+  programName,
   ops,
   relativeTime,
   useCase,
@@ -56,8 +57,8 @@ function actionsFor(c: GroupCase): ActionDef[] {
   const list: ActionDef[] = [
     {
       id: "programme",
-      label: c.program_code ? `Programme: ${c.program_code}` : "Choose programme",
-      description: c.poc_owner_id ? "Locked after the POC owner assignment" : "Set PPP, RBP or CMP",
+      label: c.program_code ? `Programme: ${programName(c)}` : "Choose programme",
+      description: c.poc_owner_id ? "Locked after the POC owner assignment" : "Set PPP, RBP, CMP or ENC",
       blocked: c.poc_owner_id ? "Locked: the POC owner is assigned" : null,
       highlight: !c.program_code,
     },
@@ -443,7 +444,7 @@ export default function GroupPage({ params }: { params: Promise<{ id: string }> 
 
   const pocOwner = pocOwners?.find((o) => o.id === groupCase.poc_owner_id);
   const meta = [
-    ["Programme", groupCase.program_code],
+    ["Programme", programName(groupCase)],
     ["Project", groupCase.project_name],
     ["Source", groupCase.source],
     ["Sheet row", groupCase.sheet_row ? `Row ${groupCase.sheet_row}` : null],

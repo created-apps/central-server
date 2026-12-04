@@ -6,7 +6,7 @@ import { backendFailure, parseBody, requireAdmin } from "@/lib/server/route-help
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const schema = z.object({ program_code: z.enum(["PPP", "RBP", "CMP"]) });
+const schema = z.object({ program_code: z.enum(["PPP", "RBP", "CMP", "ENC"]) });
 
 /**
  * Sets the group's programme. Every other action waits on it, and it is
@@ -16,7 +16,7 @@ const schema = z.object({ program_code: z.enum(["PPP", "RBP", "CMP"]) });
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAdmin();
   if (!auth.ok) return auth.response;
-  const body = await parseBody(req, schema, "Choose PPP, RBP, or CMP.");
+  const body = await parseBody(req, schema, "Choose PPP, RBP, CMP or ENC.");
   if (!body.ok) return body.response;
   try {
     return NextResponse.json(await automations(`/cases/${enc((await params).id)}/programme`, { method: "PUT", body: body.data }));

@@ -10,7 +10,7 @@ const schema = z
   .object({
     intake_row_ids: z.array(z.string().uuid()).min(1),
     primary_intake_row_id: z.string().uuid(),
-    program_code: z.enum(["PPP", "RBP", "CMP"]),
+    program_code: z.enum(["PPP", "RBP", "CMP", "ENC"]),
     project_name: z.string().trim().max(300).optional(),
   })
   .refine((b) => b.intake_row_ids.includes(b.primary_intake_row_id), {
