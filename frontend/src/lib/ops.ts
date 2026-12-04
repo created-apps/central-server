@@ -24,6 +24,8 @@ export interface GroupCase {
   project_name: string | null;
   /** Chosen first; every other action waits on it. Locked once a POC owner is set. */
   program_code: ProgramCode | null;
+  /** The specific programme's name, e.g. for ENC; null when only the code is known. */
+  program_label: string | null;
   /** Permanent once set (first answer wins). */
   poc_owner_id: string | null;
   source: string | null;
@@ -66,8 +68,11 @@ export interface CaseAction {
   created_at: string;
 }
 
-export type ProgramCode = "PPP" | "RBP" | "CMP";
-export const PROGRAM_CODES: ProgramCode[] = ["PPP", "RBP", "CMP"];
+export type ProgramCode = "PPP" | "RBP" | "CMP" | "ENC";
+export const PROGRAM_CODES: ProgramCode[] = ["PPP", "RBP", "CMP", "ENC"];
+
+/** The readable programme name when the backend has one (ENC programmes do), else the code. */
+export const programName = (x: { program_code: ProgramCode | null; program_label?: string | null }) => x.program_label || x.program_code;
 
 export interface PocOwner {
   id: string;
@@ -105,6 +110,7 @@ export interface IntakeStudent {
   parent_phone: string | null;
   project_name: string | null;
   program_code: ProgramCode | null;
+  program_label: string | null;
   created_at: string;
 }
 

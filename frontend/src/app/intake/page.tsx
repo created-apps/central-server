@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useIsAdmin } from "@/components/AuthProvider";
 import { Avatar, Badge, Button, Field, PageHeader, Panel, inputClass, toast } from "@/components/ui";
-import { PROGRAM_CODES, formatPhone, ops, useIntakeStudents, type IntakeStudent, type ProgramCode } from "@/lib/ops";
+import { PROGRAM_CODES, formatPhone, ops, programName, useIntakeStudents, type IntakeStudent, type ProgramCode } from "@/lib/ops";
 
 /**
  * Intake: pick one or more students from the intake pool and create their
@@ -26,6 +26,10 @@ export default function IntakePage() {
   // Students already tagged with a programme on the sheet must agree.
   const fixedPrograms = useMemo(() => [...new Set(selectedRows.map((s) => s.program_code).filter(Boolean))] as ProgramCode[], [selectedRows]);
   const programConflict = fixedPrograms.length > 1;
+  // ENC (enclave) groups need two or more students from the same specific programme.
+  const encLabels = new Set(selectedRows.filter((s) => s.program_code === "ENC").map((s) => s.program_label).filter(Boolean));
+  const encLabelConflict = program === "ENC" && encLabels.size > 1;
+  const encTooFew = program === "ENC" && selected.length < 2;
 
   useEffect(() => {
     if (fixedPrograms.length === 1) setProgram(fixedPrograms[0]);
@@ -59,7 +63,8 @@ export default function IntakePage() {
     setProjectName("");
   };
 
-  const canCreate = isAdmin && !pending && Boolean(primary) && Boolean(program) && selected.length > 0 && !programConflict;
+  const canCreate =
+    isAdmin && !pending && Boolean(primary) && Boolean(program) && selected.length > 0 && !programConflict && !encLabelConflict && !encTooFew;
 
   const create = async () => {
     if (!canCreate || !primary || !program) return;
@@ -133,7 +138,7 @@ export default function IntakePage() {
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-sm font-semibold">{s.student_name}</span>
-                          {s.program_code && <Badge className="border border-line">{s.program_code}</Badge>}
+                          {s.program_code && <Badge className="border border-line">{programName(s)}</Badge>}
                           <span className="text-xs text-muted">row {s.row_number}</span>
                         </div>
                         <p className="truncate text-xs text-muted">
@@ -183,7 +188,18 @@ export default function IntakePage() {
               </ul>
             )}
             <div className="mt-4 space-y-4">
-              <Field label="Programme" error={programConflict ? "The selected students have different programme codes on the sheet." : null}>
+              <Field
+                label="Programme"
+                error={
+                  programConflict
+                    ? "The selected students have different programme codes on the sheet."
+                    : encLabelConflict
+                      ? "ENC students must all belong to the same specific programme."
+                      : encTooFew && selected.length > 0
+                        ? "An ENC project group needs at least two students."
+                        : null
+                }
+              >
                 <select value={program} onChange={(e) => setProgram(e.target.value as ProgramCode)} disabled={!isAdmin} className={inputClass}>
                   <option value="">Select programme</option>
                   {PROGRAM_CODES.map((c) => (
