@@ -20,6 +20,7 @@ const Icon = ({ d, className = "h-[18px] w-[18px]" }: { d: string; className?: s
 const ICONS = {
   dashboard: "M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z",
   groups: "M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z",
+  addStudent: "M12 5v14M5 12h14",
   intake: "M15 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M8.5 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM19 8v6M16 11h6",
   mentors: "M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM21 19v-1a4 4 0 0 0-3-3.9M15.5 3.1a3.5 3.5 0 0 1 0 6.8",
   logout: "M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4",
@@ -27,10 +28,11 @@ const ICONS = {
   menu: "M4 6h16M4 12h16M4 18h16",
 };
 
-const NAV = [
+const NAV: { href: string; label: string; icon: string; match: (p: string) => boolean; adminOnly?: boolean }[] = [
   { href: "/", label: "Dashboard", icon: ICONS.dashboard, match: (p: string) => p === "/" || p.startsWith("/students") },
   { href: "/groups", label: "Groups", icon: ICONS.groups, match: (p: string) => p.startsWith("/groups") },
   { href: "/intake", label: "Intake", icon: ICONS.intake, match: (p: string) => p.startsWith("/intake") },
+  { href: "/add-student", label: "Add a student", icon: ICONS.addStudent, match: (p: string) => p.startsWith("/add-student"), adminOnly: true },
   { href: "/mentors", label: "Mentors", icon: ICONS.mentors, match: (p: string) => p.startsWith("/mentors") },
 ];
 
@@ -92,6 +94,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const router = useRouter();
   // Only a badge: if the automations backend is down, stay quiet rather than retrying.
   const { data: cases } = useCases({ shouldRetryOnError: false, revalidateOnFocus: false });
+  const isAdmin = useAuth()?.role === "admin";
   const [signingOut, setSigningOut] = useState(false);
   // Groups waiting on their first action, as a nudge in the menu.
   const fresh = (cases ?? []).filter((c) => c.stage === "NEW" && !c.operations_stopped_at).length;
@@ -109,7 +112,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       <nav>
         <p className="mb-2 px-3 text-[11px] font-medium uppercase tracking-wider text-muted">Menu</p>
         <div className="space-y-1">
-          {NAV.map((n) => (
+          {NAV.filter((n) => !n.adminOnly || isAdmin).map((n) => (
             <NavItem key={n.href} {...n} active={n.match(pathname)} badge={n.href === "/groups" ? fresh : undefined} onClick={onNavigate} />
           ))}
         </div>

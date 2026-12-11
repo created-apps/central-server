@@ -114,6 +114,65 @@ export interface IntakeStudent {
   created_at: string;
 }
 
+/** One student added by hand on the "Add a student" page. */
+export interface ManualStudentInput {
+  student_name: string;
+  student_email: string;
+  student_phone: string;
+  parent_name: string;
+  parent_email: string;
+  parent_phone: string;
+  program_code: ProgramCode;
+  program_label: string;
+  project_name: string;
+  project_title: string;
+  project_description: string;
+  curriculum_subject: string;
+  poc_owner_id: string;
+  mentor_name?: string;
+  research_mentor_name?: string;
+  /** True when the WhatsApp group already exists (then whatsapp_jid names it). */
+  group_exists: boolean;
+  whatsapp_jid?: string;
+  is_primary: boolean;
+}
+
+/** The backend's identity and connection checks for a manual student. */
+export interface ManualStudentPreview {
+  blocked: boolean;
+  conflicts: string[];
+  checks: Record<string, unknown>;
+  /** Services that couldn't be reached; the request is saved and can be retried. */
+  integration_errors?: string[];
+}
+
+export interface ManualStudentRequestStatus {
+  id: string;
+  status: string;
+  intakeRowId: string | null;
+  chatId: string | null;
+  assessment: string;
+  whatsapp: string;
+  sync: string;
+  cosmic: string;
+  attempts: number;
+  lastError: string | null;
+  createdAt: string;
+  payload: ManualStudentInput & { actor: string };
+}
+
+/** The specific ENC (enclave) programmes, as the operations dashboard lists them. */
+export const ENC_PROGRAMMES = [
+  "MagniClean – ENCMC",
+  "FarmSoap – ENCFS",
+  "SpellMotion – ENCSM",
+  "SoundCipher – ENCSC",
+  "ReflectIQ – ENCRIQ",
+  "MindMusic – ENCMM",
+  "MandiMitra – ENCMT",
+  "TradeWars – ENCTW",
+];
+
 export interface Mentor {
   name: string;
   intro: string;
@@ -276,6 +335,10 @@ export const ops = {
       "/api/intake-rosters",
       post(body),
     ),
+  previewManualStudent: (body: ManualStudentInput) => request<ManualStudentPreview>("/api/manual-students/preview", post(body)),
+  createManualStudent: (body: ManualStudentInput) => request<ManualStudentRequestStatus>("/api/manual-students", post(body)),
+  listManualStudents: () => request<ManualStudentRequestStatus[]>("/api/manual-students"),
+  retryManualStudent: (id: string) => request<ManualStudentRequestStatus>(`/api/manual-students/${enc(id)}/retry`, post({})),
   assignResearchMentor: (caseId: string, mentor: string, variant?: string) =>
     request<{ case: GroupCase; held: boolean; warnings: string[] }>(
       `/api/cases/${enc(caseId)}/research-mentor`,
