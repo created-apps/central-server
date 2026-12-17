@@ -553,6 +553,8 @@ export function PocOwnerDialog({ groupCase, open, onClose, onDone }: Props) {
       toast.success(`${result.owner.name} assigned as POC owner`, {
         description: "This is final. The early COSMIC student and POC project setup will now run.",
       });
+      // The assignment stands even when their WhatsApp group invite could not be sent.
+      if (result.invite_warning) toast.info("Group invite not sent", { description: result.invite_warning });
       onClose();
       onDone();
     } catch (err) {

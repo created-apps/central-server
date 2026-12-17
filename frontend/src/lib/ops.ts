@@ -329,7 +329,10 @@ export const ops = {
   setProgramme: (caseId: string, programCode: ProgramCode) =>
     request<GroupCase>(`/api/cases/${enc(caseId)}/programme`, { method: "PUT", body: JSON.stringify({ program_code: programCode }) }),
   assignPocOwner: (caseId: string, pocOwnerId: string) =>
-    request<{ case: GroupCase; owner: PocOwner; assigned: boolean }>(`/api/cases/${enc(caseId)}/poc-owner`, post({ poc_owner_id: pocOwnerId })),
+    request<{ case: GroupCase; owner: PocOwner; assigned: boolean; invite_warning?: string }>(
+      `/api/cases/${enc(caseId)}/poc-owner`,
+      post({ poc_owner_id: pocOwnerId }),
+    ),
   createIntakeRoster: (body: { intake_row_ids: string[]; primary_intake_row_id: string; program_code: ProgramCode; project_name?: string }) =>
     request<{ case_registered: boolean; chat_id: string; group_name: string; invite_link?: string | null; warning?: string }>(
       "/api/intake-rosters",
