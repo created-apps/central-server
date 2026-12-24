@@ -91,6 +91,50 @@ export interface GuideSection {
   options: string[] | null;
 }
 
+/** A saved section of a template, with the sections nested under it. */
+export interface TemplateRequirement extends Omit<GuideSection, "parent_key"> {
+  id: string;
+  is_default: boolean;
+  example_response?: string | null;
+  children: TemplateRequirement[];
+}
+
+interface OverviewText {
+  title: string | null;
+  text: string | null;
+}
+
+/** The "Details" students see for a competition, drafted from the PDF guide. */
+export interface CompetitionOverview {
+  name?: string | null;
+  tagline?: string | null;
+  focus?: string | null;
+  participation?: string | null;
+  eligibility?: string | null;
+  officialWebsite?: { label: string; url: string } | null;
+  stages?: {
+    key: string;
+    name: string;
+    deadline?: { date: string | null };
+    description?: string | null;
+    deliverables?: { title: string; requirement: string | null; note: string | null }[];
+  }[];
+  rules?: { label: string; text: string | null }[];
+  links?: { label: string; url: string }[];
+  roadmap?: { now?: OverviewText | null; afterReview?: OverviewText | null; then?: OverviewText | null } | null;
+}
+
+export interface CompetitionTemplateDetail {
+  id: string;
+  name: string;
+  description: string | null;
+  final_deadline: string | null;
+  compliance_warning: string | null;
+  requirements: TemplateRequirement[];
+  overview: CompetitionOverview | null;
+  overview_source_filename: string | null;
+}
+
 /** True when a template has no sections of its own, only the defaults (or none). */
 export const templateNeedsSections = (t: CompetitionTemplate) => t.section_count === t.default_count;
 
@@ -123,6 +167,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const fetchMasterlist = () => request<MasterlistRow[]>("/api/comps");
+export const fetchTemplates = () => request<CompetitionTemplate[]>("/api/comps?view=templates");
+export const fetchTemplate = (id: string) => request<CompetitionTemplateDetail>(`/api/comps?template_id=${encodeURIComponent(id)}`);
 
 export function competitionAction<T>(
   action: "extract" | "save" | "current" | "index",

@@ -6,10 +6,12 @@ import {
   SECTION_TYPES,
   competitionAction,
   templateNeedsSections,
+  type CompetitionOverview,
   type CompetitionTarget,
   type GuideSection,
   type ListingDraft,
 } from "@/lib/comps";
+import { OverviewContent } from "./OverviewContent";
 
 const FORM_ID = "competition-form";
 const MAX_PDF = 4 * 1024 * 1024;
@@ -136,8 +138,8 @@ function SectionEditor({ section, groups, onChange }: { section: GuideSection; g
 
 /**
  * Adds a COSMIC listing, LMS sections, or both. When sections are needed it
- * takes the student guide as a PDF, has COSMIC draft the sections from it, and
- * lets the admin edit them before anything is saved.
+ * takes the student guide as a PDF, has COSMIC draft the sections and the
+ * competition's Details from it, and shows both before anything is saved.
  */
 export function CompetitionDialog({ target, onClose, onSaved }: { target: CompetitionTarget; onClose: () => void; onSaved: (message: string, indexPending: boolean) => void }) {
   // A template tied to a region fixes the listing's region.
@@ -145,6 +147,7 @@ export function CompetitionDialog({ target, onClose, onSaved }: { target: Compet
   const [listing, setListing] = useState<ListingDraft>({ name: "", official_url: "", ...target.source, region_code: templateRegion ?? "" });
   const [file, setFile] = useState<File | null>(null);
   const [sections, setSections] = useState<GuideSection[] | null>(null);
+  const [overview, setOverview] = useState<CompetitionOverview | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // Reused across retries, so a save that timed out isn't carried out twice.
@@ -177,8 +180,11 @@ export function CompetitionDialog({ target, onClose, onSaved }: { target: Compet
       }
       if (extracting) {
         body.set("name", name.trim());
-        const draft = await competitionAction<{ sections: GuideSection[] }>("extract", body);
+        const draft = await competitionAction<{ sections: GuideSection[]; overview?: CompetitionOverview | null }>("extract", body);
         setSections(editableSections(draft.sections));
+        setOverview(draft.overview ?? null);
+        // Both are published together, so say why approval is unavailable.
+        if (!draft.overview) setError("COSMIC did not return Details for this guide, so it can't be published yet. Go back and extract it again.");
         return;
       }
       const id = requestId ?? crypto.randomUUID();
@@ -192,10 +198,12 @@ export function CompetitionDialog({ target, onClose, onSaved }: { target: Compet
           listing_id: target.listing?.id ?? null,
           template_id: target.template?.id ?? null,
           sections,
+          overview,
         }),
       );
       const result = await competitionAction<{ index_status: "indexed" | "pending" | null }>("save", body);
-      onSaved(target.createListing ? "Competition saved in COSMIC." : "LMS sections and guide saved in COSMIC.", result.index_status === "pending");
+      const saved = target.createListing ? "Competition saved in COSMIC." : "LMS sections and guide saved in COSMIC.";
+      onSaved(overview ? `${saved} Details published.` : saved, result.index_status === "pending");
     } catch (err) {
       setError((err as Error).message || "The competition could not be saved.");
     } finally {
@@ -227,7 +235,7 @@ export function CompetitionDialog({ target, onClose, onSaved }: { target: Compet
         if (!busy) onClose();
       }}
       title={title}
-      description={sections ? "Review and edit the draft sections before publishing them to COSMIC." : target.createListing ? "New listings start inactive." : name}
+      description={sections ? "Review the draft sections and Details. Approval publishes both in COSMIC and replaces any existing Details." : target.createListing ? "New listings start inactive." : name}
       footer={
         <>
           <Button disabled={busy} onClick={onClose}>
@@ -238,14 +246,17 @@ export function CompetitionDialog({ target, onClose, onSaved }: { target: Compet
               disabled={busy}
               onClick={() => {
                 setSections(null);
+                setOverview(null);
+                // The next extract is a new submission, not a retry of this one.
+                setRequestId(null);
                 setError("");
               }}
             >
               Back to guide
             </Button>
           )}
-          <Button variant="primary" type="submit" form={FORM_ID} disabled={busy || sections?.length === 0 || Boolean(sections?.some((s) => !s.title.trim()))}>
-            {busy ? (extracting ? "Reading guide…" : "Saving…") : extracting ? "Extract sections" : sections !== null ? "Approve and save" : "Save listing"}
+          <Button variant="primary" type="submit" form={FORM_ID} disabled={busy || (sections !== null && (!overview || sections.length === 0 || sections.some((s) => !s.title.trim())))}>
+            {busy ? (extracting ? "Reading guide…" : "Saving…") : extracting ? "Extract guide" : sections !== null ? "Approve and publish" : "Save listing"}
           </Button>
         </>
       }
@@ -322,6 +333,14 @@ export function CompetitionDialog({ target, onClose, onSaved }: { target: Compet
                 <span className="min-w-0 truncate">{file?.name}</span>
                 <span className="shrink-0 text-muted">{sections.length} sections</span>
               </div>
+              {overview && (
+                <details className="rounded-2xl border border-line">
+                  <summary className="cursor-pointer px-4 py-3 text-sm font-medium">Preview published Details</summary>
+                  <div className="border-t border-line p-4">
+                    <OverviewContent overview={overview} />
+                  </div>
+                </details>
+              )}
               {sections.map((section, i) => (
                 <details key={section.req_key} className="rounded-2xl border border-line">
                   <summary className="cursor-pointer px-4 py-3 text-sm">

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { automations } from "@/lib/server/automations";
+import { automations, enc } from "@/lib/server/automations";
 import { backendFailure, requireAdmin, requireUser } from "@/lib/server/route-helpers";
 
 export const runtime = "nodejs";
@@ -10,11 +10,18 @@ export const maxDuration = 60;
 const ACTIONS = ["extract", "save", "current", "index"];
 const MB = 1024 * 1024;
 
-/** The 2026 masterlist compared with COSMIC's listings and LMS templates. */
-export async function GET() {
+/**
+ * The 2026 masterlist compared with COSMIC's listings and LMS templates. With
+ * `?view=templates`, every LMS template; with `?template_id=`, one in full.
+ */
+export async function GET(req: Request) {
   const auth = await requireUser();
   if (!auth.ok) return auth.response;
   try {
+    const params = new URL(req.url).searchParams;
+    const templateId = params.get("template_id");
+    if (templateId) return NextResponse.json(await automations(`/competition-masterlist/templates/${enc(templateId)}`));
+    if (params.get("view") === "templates") return NextResponse.json(await automations("/competition-masterlist/templates"));
     return NextResponse.json(await automations("/competition-masterlist"));
   } catch (err) {
     return backendFailure(err);

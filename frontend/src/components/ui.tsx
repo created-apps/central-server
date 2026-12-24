@@ -233,6 +233,25 @@ export function Panel({ title, action, className, children }: { title?: React.Re
   );
 }
 
+/** A row of pill tabs. The caller renders the chosen panel. */
+export function Tabs<T extends string>({ label, tabs, value, onChange }: { label: string; tabs: Record<T, string>; value: T; onChange: (value: T) => void }) {
+  return (
+    <div role="group" aria-label={label} className="inline-flex gap-1 rounded-full bg-soft p-1">
+      {(Object.keys(tabs) as T[]).map((key) => (
+        <button
+          key={key}
+          type="button"
+          aria-pressed={value === key}
+          onClick={() => onChange(key)}
+          className={cx("rounded-full px-4 py-1.5 text-sm font-medium transition-colors", value === key ? "bg-accent text-on-accent" : "text-muted hover:text-fg")}
+        >
+          {tabs[key]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** The page heading, with a subtitle and actions on the right. */
 export function PageHeader({ title, subtitle, actions }: { title: React.ReactNode; subtitle?: React.ReactNode; actions?: React.ReactNode }) {
   return (
