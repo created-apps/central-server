@@ -1,0 +1,56 @@
+import { NextResponse } from "next/server";
+import { automations } from "@/lib/server/automations";
+import { backendFailure, requireAdmin, requireUser } from "@/lib/server/route-helpers";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+// Reading a PDF guide into sections can take a while.
+export const maxDuration = 60;
+
+const ACTIONS = ["extract", "save", "current", "index"];
+const MB = 1024 * 1024;
+
+/** The 2026 masterlist compared with COSMIC's listings and LMS templates. */
+export async function GET() {
+  const auth = await requireUser();
+  if (!auth.ok) return auth.response;
+  try {
+    return NextResponse.json(await automations("/competition-masterlist"));
+  } catch (err) {
+    return backendFailure(err);
+  }
+}
+
+/**
+ * Admin-only. `?action=` is one of: extract (PDF guide to draft sections),
+ * save (listing and/or template), current (activate or deactivate a listing),
+ * index (retry the Pinecone sync). The first two are multipart forms.
+ */
+export async function POST(req: Request) {
+  const auth = await requireAdmin();
+  if (!auth.ok) return auth.response;
+  const action = new URL(req.url).searchParams.get("action") ?? "";
+  if (!ACTIONS.includes(action)) return NextResponse.json({ error: "Unknown competition action." }, { status: 400 });
+
+  const multipart = action === "extract" || action === "save";
+  if (multipart && Number(req.headers.get("content-length")) > 5 * MB) {
+    return NextResponse.json({ error: "The competition form exceeds 5 MB." }, { status: 413 });
+  }
+  let body: unknown;
+  try {
+    body = multipart ? await req.formData() : await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid competition form." }, { status: 400 });
+  }
+  if (body instanceof FormData) {
+    const file = body.get("file");
+    if (file instanceof File && file.size > 4 * MB) {
+      return NextResponse.json({ error: "Choose a PDF of 4 MB or less." }, { status: 413 });
+    }
+  }
+  try {
+    return NextResponse.json(await automations(`/competition-masterlist/${action}`, { method: "POST", body }));
+  } catch (err) {
+    return backendFailure(err);
+  }
+}

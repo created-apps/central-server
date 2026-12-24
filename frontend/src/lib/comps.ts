@@ -1,0 +1,137 @@
+/** The competition masterlist: types, status rules and calls to /api/comps. */
+
+export interface ListingDraft {
+  name: string;
+  official_url: string;
+  region_code?: string | null;
+  description?: string | null;
+  primary_domain?: string | null;
+  secondary_domains_raw?: string | null;
+  cycle?: string | null;
+  deadline_date?: string | null;
+  deadline_text?: string | null;
+  additional_round_text?: string | null;
+  eligibility_raw?: string | null;
+  geographic_eligibility_raw?: string | null;
+  application_restrictions?: string | null;
+  team_raw?: string | null;
+  minimum_project_stage?: string | null;
+  registration_status?: string | null;
+  registration_opens_text?: string | null;
+  registration_deadline_text?: string | null;
+  submission_type?: string | null;
+  submission_details?: string | null;
+  verification_confidence?: string | null;
+  prestige?: number | null;
+  selectivity?: number | null;
+  complexity?: number | null;
+  time_investment?: number | null;
+  difficulty?: "EASY" | "MEDIUM" | "HARD" | null;
+}
+
+export interface CompetitionListing {
+  id: string;
+  slug: string;
+  name: string;
+  region: string;
+  region_code: string;
+  cycle: string | null;
+  current: boolean;
+  matched_by: string;
+  masterlist_index_status: "pending" | "indexed" | null;
+}
+
+export interface CompetitionTemplate {
+  id: string;
+  slug: string;
+  comp_ai_slug: string | null;
+  name: string;
+  active: boolean;
+  section_count: number;
+  default_count: number;
+}
+
+export interface MasterlistRow {
+  key: string;
+  source_row: number | null;
+  source: ListingDraft;
+  listings: CompetitionListing[];
+  templates: CompetitionTemplate[];
+}
+
+/** What the dialog is adding: a listing, sections for a template, or both. */
+export interface CompetitionTarget {
+  createListing?: boolean;
+  source?: ListingDraft;
+  listing?: CompetitionListing;
+  template?: CompetitionTemplate;
+}
+
+export const SECTION_TYPES = {
+  group: "Group",
+  rich_text: "Text",
+  file: "File",
+  link: "Link",
+  file_or_link: "File or link",
+  select: "Single choice",
+  multi_select: "Multiple choice",
+} as const;
+
+export interface GuideSection {
+  req_key: string;
+  title: string;
+  parent_key: string | null;
+  submission_type: keyof typeof SECTION_TYPES;
+  instructions: string | null;
+  help_text: string | null;
+  required: boolean;
+  min_words: number | null;
+  max_words: number | null;
+  file_max_mb: number | null;
+  options: string[] | null;
+}
+
+/** True when a template has no sections of its own, only the defaults (or none). */
+export const templateNeedsSections = (t: CompetitionTemplate) => t.section_count === t.default_count;
+
+export function templateStatus(t: CompetitionTemplate): string {
+  if (t.section_count === 0) return "No sections";
+  if (templateNeedsSections(t)) return "Default sections";
+  return t.default_count ? "Custom and default sections" : "Custom sections";
+}
+
+export const isLinked = (t: CompetitionTemplate, l: CompetitionListing) => (t.comp_ai_slug || t.slug) === l.slug;
+
+/** An http(s) link, or undefined for an empty or invalid address. */
+export function websiteHref(value: string): string | undefined {
+  try {
+    const url = new URL(value);
+    if (url.protocol === "https:" || url.protocol === "http:") return url.href;
+  } catch {
+    /* not a link */
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, init);
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    if (res.status === 401) window.location.href = `/login?next=${encodeURIComponent(window.location.pathname)}`;
+    throw new Error(data?.error ?? `Request failed (${res.status}).`);
+  }
+  return data as T;
+}
+
+export const fetchMasterlist = () => request<MasterlistRow[]>("/api/comps");
+
+export function competitionAction<T>(
+  action: "extract" | "save" | "current" | "index",
+  body: FormData | { listing_id: string; current?: boolean },
+): Promise<T> {
+  const form = body instanceof FormData;
+  return request(`/api/comps?action=${action}`, {
+    method: "POST",
+    headers: form ? undefined : { "Content-Type": "application/json" },
+    body: form ? body : JSON.stringify(body),
+  });
+}

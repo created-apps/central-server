@@ -22,12 +22,14 @@ export class AutomationsError extends Error {
 
 export async function automations<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   if (!BASE || !SECRET) throw new AutomationsError("BACKEND_API_URL and BACKEND_API_SECRET are not set", 503);
+  // A form (file upload) sets its own multipart content type and boundary.
+  const form = init.body instanceof FormData ? init.body : null;
   let res: Response;
   try {
     res = await fetch(`${BASE}/api${path}`, {
       method: init.method ?? "GET",
-      headers: { "Content-Type": "application/json", authorization: `Bearer ${SECRET}` },
-      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      headers: { ...(form ? {} : { "Content-Type": "application/json" }), authorization: `Bearer ${SECRET}` },
+      body: form ?? (init.body === undefined ? undefined : JSON.stringify(init.body)),
       cache: "no-store",
     });
   } catch (err) {
