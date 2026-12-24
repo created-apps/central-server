@@ -62,6 +62,8 @@ export function Dialog({
   description,
   footer,
   wide,
+  xl,
+  persistent,
   children,
 }: {
   open: boolean;
@@ -70,6 +72,10 @@ export function Dialog({
   description?: React.ReactNode;
   footer?: React.ReactNode;
   wide?: boolean;
+  /** Wider still, for long forms. */
+  xl?: boolean;
+  /** Ignore backdrop clicks, so a stray click can't discard a long form. */
+  persistent?: boolean;
   children?: React.ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -84,13 +90,20 @@ export function Dialog({
     <dialog
       ref={ref}
       onClose={onClose}
+      onCancel={(e) => {
+        // Escape asks the owner to close, so a busy form can refuse. A file
+        // input's own cancel event bubbles here too: leave that one alone.
+        if (e.target !== ref.current) return;
+        e.preventDefault();
+        onClose();
+      }}
       onClick={(e) => {
         // A click on the backdrop lands on the dialog element itself.
-        if (e.target === ref.current) onClose();
+        if (e.target === ref.current && !persistent) onClose();
       }}
       className={cx(
         "m-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] rounded-3xl border border-line bg-card p-0 text-fg shadow-2xl backdrop:bg-black/30 backdrop:backdrop-blur-[2px]",
-        wide ? "max-w-lg" : "max-w-md",
+        xl ? "max-w-2xl" : wide ? "max-w-lg" : "max-w-md",
       )}
     >
       {open && (

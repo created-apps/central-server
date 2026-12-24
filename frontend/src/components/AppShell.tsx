@@ -22,6 +22,7 @@ const ICONS = {
   groups: "M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z",
   addStudent: "M12 5v14M5 12h14",
   intake: "M15 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M8.5 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM19 8v6M16 11h6",
+  comps: "M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 5H4v2a3 3 0 0 0 3 3M17 5h3v2a3 3 0 0 1-3 3",
   mentors: "M16 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9.5 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM21 19v-1a4 4 0 0 0-3-3.9M15.5 3.1a3.5 3.5 0 0 1 0 6.8",
   logout: "M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4",
   search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5",
@@ -34,6 +35,7 @@ const NAV: { href: string; label: string; icon: string; match: (p: string) => bo
   { href: "/intake", label: "Intake", icon: ICONS.intake, match: (p: string) => p.startsWith("/intake") },
   { href: "/add-student", label: "Add a student", icon: ICONS.addStudent, match: (p: string) => p.startsWith("/add-student"), adminOnly: true },
   { href: "/mentors", label: "Mentors", icon: ICONS.mentors, match: (p: string) => p.startsWith("/mentors") },
+  { href: "/comps", label: "Comps", icon: ICONS.comps, match: (p: string) => p.startsWith("/comps") },
 ];
 
 /** The brand mark: a simple monogram, not a logo. */
