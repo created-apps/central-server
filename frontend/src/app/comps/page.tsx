@@ -4,7 +4,8 @@ import { useState } from "react";
 import useSWR from "swr";
 import { useIsAdmin } from "@/components/AuthProvider";
 import { CompetitionDialog } from "@/components/comps/CompetitionDialog";
-import { Badge, Button, PageHeader, Panel, StatCard, toast } from "@/components/ui";
+import { TemplateDialog, TemplateList } from "@/components/comps/Templates";
+import { Badge, Button, PageHeader, Panel, StatCard, Tabs, toast } from "@/components/ui";
 import {
   competitionAction,
   fetchMasterlist,
@@ -14,6 +15,7 @@ import {
   websiteHref,
   type CompetitionListing,
   type CompetitionTarget,
+  type CompetitionTemplate,
   type MasterlistRow,
 } from "@/lib/comps";
 
@@ -64,12 +66,14 @@ function Details({
   canManage,
   pendingId,
   onSelect,
+  onViewTemplate,
   onListingAction,
 }: {
   row: MasterlistRow;
   canManage: boolean;
   pendingId: string | null;
   onSelect: (target: CompetitionTarget) => void;
+  onViewTemplate: (template: CompetitionTemplate) => void;
   onListingAction: (listing: CompetitionListing, action: "current" | "index") => void;
 }) {
   const website = websiteHref(row.source.official_url);
@@ -135,20 +139,21 @@ function Details({
                   {templateStatus(t)} · {t.section_count} sections{linked ? ` · Linked to ${linked.region}` : " · Matched by name"}
                 </p>
               </div>
-              {canManage && (
-                <div className="flex flex-wrap gap-2">
-                  {!row.listings.length && (
-                    <Button size="sm" onClick={() => onSelect({ createListing: true, source: row.source, template: t })}>
-                      Add listing
-                    </Button>
-                  )}
-                  {templateNeedsSections(t) && (
-                    <Button size="sm" onClick={() => onSelect({ template: t })}>
-                      {t.section_count ? "Update default sections" : "Add sections"}
-                    </Button>
-                  )}
-                </div>
-              )}
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" onClick={() => onViewTemplate(t)}>
+                  View template
+                </Button>
+                {canManage && !row.listings.length && (
+                  <Button size="sm" onClick={() => onSelect({ createListing: true, source: row.source, template: t })}>
+                    Add listing
+                  </Button>
+                )}
+                {canManage && templateNeedsSections(t) && (
+                  <Button size="sm" onClick={() => onSelect({ template: t })}>
+                    {t.section_count ? "Update default sections" : "Add sections"}
+                  </Button>
+                )}
+              </div>
             </div>
           );
         })}
@@ -161,6 +166,8 @@ function Details({
 export default function CompsPage() {
   const { data, error, isLoading, mutate } = useSWR("competition-masterlist", fetchMasterlist);
   const canManage = useIsAdmin();
+  const [tab, setTab] = useState<"masterlist" | "templates">("masterlist");
+  const [template, setTemplate] = useState<CompetitionTemplate | null>(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [page, setPage] = useState(0);
@@ -223,7 +230,11 @@ export default function CompsPage() {
         }
       />
 
-      {data && (
+      <Tabs label="Comps view" tabs={{ masterlist: "Masterlist", templates: "Templates" }} value={tab} onChange={setTab} />
+
+      {tab === "templates" && <TemplateList onView={setTemplate} />}
+
+      {tab === "masterlist" && data && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
           <StatCard hero label="COSMIC listing added" value={rows.length - missing} note={`of ${rows.length} competitions`} active={filter === "added"} onClick={() => pick(filter === "added" ? "all" : "added")} />
           <StatCard label="Missing COSMIC listing" value={missing} note="Not in COSMIC yet" active={filter === "missing"} onClick={() => pick(filter === "missing" ? "all" : "missing")} />
@@ -231,7 +242,7 @@ export default function CompsPage() {
         </div>
       )}
 
-      <Panel>
+      {tab === "masterlist" && <Panel>
         <div className="mb-4 flex flex-col gap-2 sm:flex-row">
           <input
             type="search"
@@ -298,7 +309,7 @@ export default function CompsPage() {
                       <span className="text-xs font-medium text-accent md:text-right">{open ? "Close" : "Details"}</span>
                     </button>
                     {open && (
-                      <Details row={row} canManage={canManage} pendingId={pendingId} onSelect={setTarget} onListingAction={(l, a) => void listingAction(l, a)} />
+                      <Details row={row} canManage={canManage} pendingId={pendingId} onSelect={setTarget} onViewTemplate={setTemplate} onListingAction={(l, a) => void listingAction(l, a)} />
                     )}
                   </li>
                 );
@@ -319,8 +330,9 @@ export default function CompsPage() {
             </div>
           </>
         )}
-      </Panel>
+      </Panel>}
 
+      {template && <TemplateDialog template={template} onClose={() => setTemplate(null)} />}
       {target && (
         <CompetitionDialog
           target={target}
