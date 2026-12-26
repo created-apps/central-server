@@ -329,7 +329,7 @@ export const ops = {
   setProgramme: (caseId: string, programCode: ProgramCode) =>
     request<GroupCase>(`/api/cases/${enc(caseId)}/programme`, { method: "PUT", body: JSON.stringify({ program_code: programCode }) }),
   assignPocOwner: (caseId: string, pocOwnerId: string) =>
-    request<{ case: GroupCase; owner: PocOwner; assigned: boolean; invite_warning?: string }>(
+    request<{ case: GroupCase; owner: PocOwner; assigned: boolean; invite_warning?: string; membership_warning?: string }>(
       `/api/cases/${enc(caseId)}/poc-owner`,
       post({ poc_owner_id: pocOwnerId }),
     ),

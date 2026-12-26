@@ -555,6 +555,7 @@ export function PocOwnerDialog({ groupCase, open, onClose, onDone }: Props) {
       });
       // The assignment stands even when their WhatsApp group invite could not be sent.
       if (result.invite_warning) toast.info("Group invite not sent", { description: result.invite_warning });
+      if (result.membership_warning) toast.info("Not linked to the SYNC group", { description: result.membership_warning });
       onClose();
       onDone();
     } catch (err) {
@@ -581,7 +582,7 @@ export function PocOwnerDialog({ groupCase, open, onClose, onDone }: Props) {
         </>
       }
     >
-      <Field label="POC owner" hint="They get Drive access, but are not added to the WhatsApp group or SYNC membership.">
+      <Field label="POC owner" hint="They get Drive access and are linked to the SYNC group as a POC.">
         <select value={ownerId} onChange={(e) => setOwnerId(e.target.value)} className={inputClass}>
           <option value="">{owners ? "Select Aashna, Dhruv or Urja" : "Loading…"}</option>
           {(owners ?? []).map((o) => (

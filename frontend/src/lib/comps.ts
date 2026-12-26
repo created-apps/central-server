@@ -1,9 +1,8 @@
 /** The competition masterlist: types, status rules and calls to /api/comps. */
 
-export interface ListingDraft {
+/** What a listing says about a competition; the masterlist uses the same fields. */
+export interface ListingFields {
   name: string;
-  official_url: string;
-  region_code?: string | null;
   description?: string | null;
   primary_domain?: string | null;
   secondary_domains_raw?: string | null;
@@ -17,8 +16,11 @@ export interface ListingDraft {
   team_raw?: string | null;
   minimum_project_stage?: string | null;
   registration_status?: string | null;
+  registration_text?: string | null;
   registration_opens_text?: string | null;
+  registration_opens_date?: string | null;
   registration_deadline_text?: string | null;
+  registration_deadline_date?: string | null;
   submission_type?: string | null;
   submission_details?: string | null;
   verification_confidence?: string | null;
@@ -27,6 +29,11 @@ export interface ListingDraft {
   complexity?: number | null;
   time_investment?: number | null;
   difficulty?: "EASY" | "MEDIUM" | "HARD" | null;
+}
+
+export interface ListingDraft extends ListingFields {
+  official_url: string;
+  region_code?: string | null;
 }
 
 export interface CompetitionListing {
@@ -39,6 +46,12 @@ export interface CompetitionListing {
   current: boolean;
   matched_by: string;
   masterlist_index_status: "pending" | "indexed" | null;
+}
+
+export interface ListingDetail extends ListingFields, Omit<CompetitionListing, "matched_by" | "cycle"> {
+  official_urls: string[];
+  /** Sent back with an edit, so COSMIC can refuse one based on old values. */
+  updated_at: string;
 }
 
 export interface CompetitionTemplate {
@@ -185,6 +198,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const fetchMasterlist = () => request<MasterlistRow[]>("/api/comps");
 export const fetchTemplates = () => request<CompetitionTemplate[]>("/api/comps?view=templates");
 export const fetchTemplate = (id: string) => request<CompetitionTemplateDetail>(`/api/comps?template_id=${encodeURIComponent(id)}`);
+
+export const fetchListing = (id: string) => request<ListingDetail>(`/api/comps?listing_id=${encodeURIComponent(id)}`);
+
+export const saveListing = (id: string, updatedAt: string, fields: Partial<ListingFields> & { official_urls?: string[] }) =>
+  request<ListingDetail>(`/api/comps?listing_id=${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...fields, updated_at: updatedAt }),
+  });
 
 const templateWrite = <T>(id: string, method: "PATCH" | "PUT", body: unknown) =>
   request<T>(`/api/comps?template_id=${encodeURIComponent(id)}`, {
