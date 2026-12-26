@@ -235,7 +235,7 @@ export function CompetitionDialog({ target, onClose, onSaved }: { target: Compet
         if (!busy) onClose();
       }}
       title={title}
-      description={sections ? "Review the draft sections and Details. Approval publishes both in COSMIC and replaces any existing Details." : target.createListing ? "New listings start inactive." : name}
+      description={sections ? "Review the draft sections and Details. Approval publishes both in COSMIC and replaces any existing Details." : target.createListing ? "New listings start as non-current." : name}
       footer={
         <>
           <Button disabled={busy} onClick={onClose}>

@@ -1,9 +1,21 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import useSWR from "swr";
-import { Badge, Button, Dialog, Panel, Tabs } from "@/components/ui";
-import { SECTION_TYPES, fetchTemplate, fetchTemplates, templateStatus, type CompetitionTemplate, type TemplateRequirement } from "@/lib/comps";
+import { Badge, Button, Dialog, Panel, Tabs, toast } from "@/components/ui";
+import {
+  SECTION_TYPES,
+  changeTemplate,
+  fetchTemplate,
+  fetchTemplates,
+  publishDetails,
+  templateStatus,
+  type CompetitionOverview,
+  type CompetitionTemplate,
+  type TemplateDetailsFields,
+  type TemplateRequirement,
+} from "@/lib/comps";
+import { PublishedDetailsEditor, TemplateDetailsEditor } from "./DetailsEditors";
 import { OverviewContent } from "./OverviewContent";
 
 function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
@@ -18,7 +30,17 @@ function LoadError({ message, onRetry }: { message: string; onRetry: () => void 
 }
 
 /** Every COSMIC LMS template, whether or not the masterlist matches it. */
-export function TemplateList({ onView }: { onView: (template: CompetitionTemplate) => void }) {
+export function TemplateList({
+  onView,
+  onToggle,
+  canManage,
+  busy,
+}: {
+  onView: (template: CompetitionTemplate) => void;
+  onToggle: (template: CompetitionTemplate) => void;
+  canManage: boolean;
+  busy: boolean;
+}) {
   const { data, error, isLoading, mutate } = useSWR("competition-templates", fetchTemplates);
   const [query, setQuery] = useState("");
   const search = query.trim().toLowerCase();
@@ -48,7 +70,7 @@ export function TemplateList({ onView }: { onView: (template: CompetitionTemplat
       {data && !templates.length && <p className="py-6 text-sm text-muted">No matching templates.</p>}
       <ul className="divide-y divide-line">
         {templates.map((t) => (
-          <li key={t.id} className="grid gap-2 py-3 md:grid-cols-[minmax(0,1fr)_15rem_auto] md:items-center">
+          <li key={t.id} className="grid gap-2 py-3 md:grid-cols-[minmax(0,1fr)_15rem_5rem_14rem] md:items-center">
             <div className="min-w-0">
               <p className="text-sm font-medium">{t.name}</p>
               <p className="truncate text-xs text-muted">{t.slug}</p>
@@ -57,10 +79,16 @@ export function TemplateList({ onView }: { onView: (template: CompetitionTemplat
               <Badge className="bg-soft">{templateStatus(t)}</Badge>
               <span className="text-xs text-muted">{t.section_count}</span>
             </div>
-            <div>
+            <span className={`text-xs font-medium ${t.active ? "text-done" : "text-muted"}`}>{t.active ? "Active" : "Inactive"}</span>
+            <div className="flex flex-wrap gap-2 md:justify-end">
               <Button size="sm" aria-label={`View template for ${t.name}`} onClick={() => onView(t)}>
                 View template
               </Button>
+              {canManage && (
+                <Button size="sm" disabled={busy} aria-label={`${t.active ? "Deactivate" : "Activate"} ${t.name}`} onClick={() => onToggle(t)}>
+                  {t.active ? "Deactivate" : "Activate"}
+                </Button>
+              )}
             </div>
           </li>
         ))}
@@ -111,20 +139,132 @@ function RequirementList({ sections }: { sections: TemplateRequirement[] }) {
   );
 }
 
-/** One template, read-only: its sections, and the Details published for it. */
-export function TemplateDialog({ template, onClose }: { template: CompetitionTemplate; onClose: () => void }) {
-  const { data, error, isLoading, mutate } = useSWR(["competition-template", template.id], () => fetchTemplate(template.id));
+type Edit = { mode: "template"; initial: TemplateDetailsFields; draft: TemplateDetailsFields } | { mode: "published"; draft: CompetitionOverview };
+
+/**
+ * One template: its sections, and the Details published for it. Admins can
+ * edit the template's settings and the published Details.
+ */
+export function TemplateDialog({
+  template,
+  canManage,
+  onClose,
+  onSaved,
+}: {
+  template: CompetitionTemplate;
+  canManage: boolean;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const { data, error, isLoading, isValidating, mutate } = useSWR(["competition-template", template.id], () => fetchTemplate(template.id));
   const [tab, setTab] = useState<"sections" | "overview">("sections");
+  const [editing, setEditing] = useState<Edit | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const formId = useId();
+
+  const editTemplate = () => {
+    if (!data) return;
+    const fields: TemplateDetailsFields = {
+      name: data.name,
+      description: data.description ?? "",
+      final_deadline: data.final_deadline ?? "",
+      compliance_warning: data.compliance_warning ?? "",
+      comp_ai_slug: data.comp_ai_slug ?? "",
+      downloads_enabled: data.downloads_enabled ?? true,
+    };
+    setSaveError("");
+    setEditing({ mode: "template", initial: fields, draft: fields });
+  };
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editing || busy) return;
+    setBusy(true);
+    setSaveError("");
+    try {
+      if (editing.mode === "template") {
+        // Only what changed, so a save never overwrites someone else's edit.
+        const { draft, initial } = editing;
+        const changed = Object.fromEntries((Object.keys(draft) as (keyof TemplateDetailsFields)[]).filter((k) => draft[k] !== initial[k]).map((k) => [k, draft[k]]));
+        if (Object.keys(changed).length) await changeTemplate(template.id, changed);
+        toast.success("Competition details saved.");
+      } else {
+        await publishDetails(template.id, editing.draft);
+        toast.success("Details published in COSMIC.");
+      }
+      setEditing(null);
+      await Promise.allSettled([mutate(), onSaved()]);
+    } catch (err) {
+      setSaveError((err as Error).message || "The competition details could not be saved.");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
-    <Dialog open xl onClose={onClose} title={data?.name ?? template.name} description={`${templateStatus(template)} · ${template.slug}`} footer={<Button onClick={onClose}>Close</Button>}>
+    <Dialog
+      open
+      xl
+      persistent={editing !== null}
+      onClose={() => {
+        if (!busy) onClose();
+      }}
+      title={editing ? (editing.mode === "template" ? "Edit competition details" : "Edit published Details") : (data?.name ?? template.name)}
+      description={
+        editing
+          ? editing.mode === "published"
+            ? "Saving publishes these Details to students in COSMIC."
+            : data?.name
+          : `${templateStatus(template)} · ${(data?.active ?? template.active) ? "Active" : "Inactive"} · ${template.slug}`
+      }
+      footer={
+        editing ? (
+          <>
+            <Button disabled={busy} onClick={() => setEditing(null)}>
+              Back
+            </Button>
+            <Button variant="primary" type="submit" form={formId} disabled={busy}>
+              {busy ? "Saving…" : editing.mode === "published" ? "Save and publish" : "Save details"}
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button disabled={busy} onClick={onClose}>
+              Close
+            </Button>
+            {canManage && data && (
+              <Button variant="primary" disabled={busy || isValidating} onClick={editTemplate}>
+                Edit competition details
+              </Button>
+            )}
+          </>
+        )
+      }
+    >
       {isLoading && (
         <p role="status" className="text-sm text-muted">
           Loading template…
         </p>
       )}
       {error && <LoadError message={error.message} onRetry={() => mutate()} />}
-      {data && (
+      {editing && (
+        <form id={formId} onSubmit={save}>
+          <fieldset disabled={busy} className="min-w-0">
+            {editing.mode === "template" ? (
+              <TemplateDetailsEditor value={editing.draft} onChange={(draft) => setEditing({ ...editing, draft })} />
+            ) : (
+              <PublishedDetailsEditor value={editing.draft} onChange={(draft) => setEditing({ ...editing, draft })} />
+            )}
+          </fieldset>
+          {saveError && (
+            <p role="alert" className="mt-4 rounded-2xl border border-red-500/30 bg-red-500/5 p-3 text-sm text-red-600 dark:text-red-400">
+              {saveError}
+            </p>
+          )}
+        </form>
+      )}
+      {data && !editing && (
         <>
           <Tabs label="Template view" tabs={{ sections: "Sections", overview: "Published Details" }} value={tab} onChange={setTab} />
           {tab === "sections" ? (
@@ -140,6 +280,20 @@ export function TemplateDialog({ template, onClose }: { template: CompetitionTem
             </div>
           ) : (
             <div className="space-y-3">
+              {canManage && (
+                <Button
+                  size="sm"
+                  // Publishing replaces the Details whole, so only edit a fresh copy.
+                  disabled={busy || isValidating}
+                  onClick={() => {
+                    setSaveError("");
+                    setEditing({ mode: "published", draft: data.overview ?? {} });
+                  }}
+                >
+                  Edit published Details
+                </Button>
+              )}
+              {data.overview_inherited && <p className="text-xs text-muted">These Details are inherited from the root stage. Editing publishes a version for this stage.</p>}
               {data.overview_source_filename && <p className="break-all text-xs text-muted">Source guide: {data.overview_source_filename}</p>}
               {data.overview ? <OverviewContent overview={data.overview} /> : <p className="text-sm text-muted">COSMIC has no published Details for this template.</p>}
             </div>

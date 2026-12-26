@@ -117,6 +117,7 @@ export interface CompetitionOverview {
     name: string;
     deadline?: { date: string | null };
     description?: string | null;
+    includes?: string[];
     deliverables?: { title: string; requirement: string | null; note: string | null }[];
   }[];
   rules?: { label: string; text: string | null }[];
@@ -130,10 +131,25 @@ export interface CompetitionTemplateDetail {
   description: string | null;
   final_deadline: string | null;
   compliance_warning: string | null;
+  active: boolean;
+  comp_ai_slug: string | null;
+  downloads_enabled: boolean;
   requirements: TemplateRequirement[];
   overview: CompetitionOverview | null;
   overview_source_filename: string | null;
+  /** True when the Details come from the competition's root stage. */
+  overview_inherited: boolean;
 }
+
+/** The template settings an admin can edit. Empty text clears a field. */
+export type TemplateDetailsFields = {
+  name: string;
+  description: string;
+  final_deadline: string;
+  compliance_warning: string;
+  comp_ai_slug: string;
+  downloads_enabled: boolean;
+};
 
 /** True when a template has no sections of its own, only the defaults (or none). */
 export const templateNeedsSections = (t: CompetitionTemplate) => t.section_count === t.default_count;
@@ -170,9 +186,20 @@ export const fetchMasterlist = () => request<MasterlistRow[]>("/api/comps");
 export const fetchTemplates = () => request<CompetitionTemplate[]>("/api/comps?view=templates");
 export const fetchTemplate = (id: string) => request<CompetitionTemplateDetail>(`/api/comps?template_id=${encodeURIComponent(id)}`);
 
+const templateWrite = <T>(id: string, method: "PATCH" | "PUT", body: unknown) =>
+  request<T>(`/api/comps?template_id=${encodeURIComponent(id)}`, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+export const changeTemplate = (id: string, fields: Partial<TemplateDetailsFields> & { active?: boolean }) =>
+  templateWrite<{ id: string; active: boolean }>(id, "PATCH", fields);
+export const publishDetails = (id: string, overview: CompetitionOverview) => templateWrite<unknown>(id, "PUT", { overview });
+
 export function competitionAction<T>(
-  action: "extract" | "save" | "current" | "index",
-  body: FormData | { listing_id: string; current?: boolean },
+  action: "extract" | "save" | "index",
+  body: FormData | { listing_id: string },
 ): Promise<T> {
   const form = body instanceof FormData;
   return request(`/api/comps?action=${action}`, {

@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 // Reading a PDF guide into sections can take a while.
 export const maxDuration = 60;
 
-const ACTIONS = ["extract", "save", "current", "index"];
+const ACTIONS = ["extract", "save", "index"];
 const MB = 1024 * 1024;
 
 /**
@@ -30,8 +30,8 @@ export async function GET(req: Request) {
 
 /**
  * Admin-only. `?action=` is one of: extract (PDF guide to draft sections),
- * save (listing and/or template), current (activate or deactivate a listing),
- * index (retry the Pinecone sync). The first two are multipart forms.
+ * save (listing and/or template), index (retry the Pinecone sync). The first
+ * two are multipart forms.
  */
 export async function POST(req: Request) {
   const auth = await requireAdmin();
@@ -61,3 +61,28 @@ export async function POST(req: Request) {
     return backendFailure(err);
   }
 }
+
+/** Sends an admin's change to one template (`?template_id=`) to the backend. */
+async function writeTemplate(req: Request, method: "PATCH" | "PUT", suffix = "") {
+  const auth = await requireAdmin();
+  if (!auth.ok) return auth.response;
+  const id = new URL(req.url).searchParams.get("template_id");
+  if (!id) return NextResponse.json({ error: "Choose a competition template." }, { status: 400 });
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid competition details." }, { status: 400 });
+  }
+  try {
+    return NextResponse.json(await automations(`/competition-masterlist/templates/${enc(id)}${suffix}`, { method, body }));
+  } catch (err) {
+    return backendFailure(err);
+  }
+}
+
+/** Changes a template's own settings, including whether it is active. Admin-only. */
+export const PATCH = (req: Request) => writeTemplate(req, "PATCH");
+
+/** Publishes the Details students see for a template. Admin-only. */
+export const PUT = (req: Request) => writeTemplate(req, "PUT", "/overview");
