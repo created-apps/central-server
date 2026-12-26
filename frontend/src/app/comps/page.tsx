@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import useSWR from "swr";
+import useSWR, { useSWRConfig } from "swr";
 import { useIsAdmin } from "@/components/AuthProvider";
 import { CompetitionDialog } from "@/components/comps/CompetitionDialog";
 import { TemplateDialog, TemplateList } from "@/components/comps/Templates";
 import { Badge, Button, PageHeader, Panel, StatCard, Tabs, toast } from "@/components/ui";
 import {
+  changeTemplate,
   competitionAction,
   fetchMasterlist,
   isLinked,
@@ -39,7 +40,7 @@ function ListingStatus({ listings }: { listings: CompetitionListing[] }) {
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       <Badge className="bg-done/15 text-done">Added</Badge>
-      <span className="text-xs text-muted">{listings.length === 1 ? (current ? "Active" : "Inactive") : `${current} of ${listings.length} active`}</span>
+      <span className="text-xs text-muted">{listings.length === 1 ? (current ? "Current listing" : "Non-current listing") : `${current} of ${listings.length} current`}</span>
       {listings.some((l) => l.masterlist_index_status === "pending") && <Badge className={AMBER}>Index pending</Badge>}
     </div>
   );
@@ -48,6 +49,7 @@ function ListingStatus({ listings }: { listings: CompetitionListing[] }) {
 function TemplateStatus({ row }: { row: MasterlistRow }) {
   if (!row.templates.length) return <Badge className="bg-soft text-muted">No template</Badge>;
   const labels = [...new Set(row.templates.map(templateStatus))];
+  const active = row.templates.filter((t) => t.active).length;
   const unlinked = row.listings.length > 0 && !row.templates.some((t) => row.listings.some((l) => isLinked(t, l)));
   return (
     <div className="flex flex-wrap items-center gap-1.5">
@@ -56,6 +58,7 @@ function TemplateStatus({ row }: { row: MasterlistRow }) {
           {label}
         </Badge>
       ))}
+      <span className="text-xs text-muted">{row.templates.length === 1 ? (active ? "Active" : "Inactive") : `${active} of ${row.templates.length} active`}</span>
       {unlinked && <span className="text-xs text-muted">Unlinked</span>}
     </div>
   );
@@ -64,17 +67,19 @@ function TemplateStatus({ row }: { row: MasterlistRow }) {
 function Details({
   row,
   canManage,
-  pendingId,
+  busy,
   onSelect,
   onViewTemplate,
-  onListingAction,
+  onRetryIndex,
+  onToggleTemplate,
 }: {
   row: MasterlistRow;
   canManage: boolean;
-  pendingId: string | null;
+  busy: boolean;
   onSelect: (target: CompetitionTarget) => void;
   onViewTemplate: (template: CompetitionTemplate) => void;
-  onListingAction: (listing: CompetitionListing, action: "current" | "index") => void;
+  onRetryIndex: (listing: CompetitionListing) => void;
+  onToggleTemplate: (template: CompetitionTemplate) => void;
 }) {
   const website = websiteHref(row.source.official_url);
   const card = "flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-card px-4 py-3";
@@ -88,18 +93,15 @@ function Details({
             <div className="min-w-0">
               <p className="text-sm font-medium">{l.name}</p>
               <p className="text-xs text-muted">
-                {[l.region, l.cycle, l.current ? "Active" : "Inactive", l.matched_by === "Created here" ? l.matched_by : `Matched by ${l.matched_by.toLowerCase()}`]
+                {[l.region, l.cycle, l.current ? "Current listing" : "Non-current listing", l.matched_by === "Created here" ? l.matched_by : `Matched by ${l.matched_by.toLowerCase()}`]
                   .filter(Boolean)
                   .join(" · ")}
               </p>
             </div>
             {canManage && (
               <div className="flex flex-wrap gap-2">
-                <Button size="sm" disabled={pendingId !== null} onClick={() => onListingAction(l, "current")}>
-                  {l.current ? "Deactivate" : "Activate"}
-                </Button>
                 {l.masterlist_index_status === "pending" && (
-                  <Button size="sm" disabled={pendingId !== null} onClick={() => onListingAction(l, "index")}>
+                  <Button size="sm" disabled={busy} onClick={() => onRetryIndex(l)}>
                     Retry Pinecone
                   </Button>
                 )}
@@ -136,13 +138,19 @@ function Details({
               <div className="min-w-0">
                 <p className="text-sm font-medium">{t.name}</p>
                 <p className="text-xs text-muted">
-                  {templateStatus(t)} · {t.section_count} sections{linked ? ` · Linked to ${linked.region}` : " · Matched by name"}
+                  {templateStatus(t)} · {t.section_count} sections · {t.active ? "Active" : "Inactive"}
+                  {linked ? ` · Linked to ${linked.region}` : " · Matched by name"}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" onClick={() => onViewTemplate(t)}>
                   View template
                 </Button>
+                {canManage && (
+                  <Button size="sm" disabled={busy} onClick={() => onToggleTemplate(t)}>
+                    {t.active ? "Deactivate" : "Activate"}
+                  </Button>
+                )}
                 {canManage && !row.listings.length && (
                   <Button size="sm" onClick={() => onSelect({ createListing: true, source: row.source, template: t })}>
                     Add listing
@@ -165,6 +173,7 @@ function Details({
 /** The 2026 competition masterlist, checked against COSMIC's listings and LMS templates. */
 export default function CompsPage() {
   const { data, error, isLoading, mutate } = useSWR("competition-masterlist", fetchMasterlist);
+  const { mutate: mutateCache } = useSWRConfig();
   const canManage = useIsAdmin();
   const [tab, setTab] = useState<"masterlist" | "templates">("masterlist");
   const [template, setTemplate] = useState<CompetitionTemplate | null>(null);
@@ -173,7 +182,7 @@ export default function CompsPage() {
   const [page, setPage] = useState(0);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [target, setTarget] = useState<CompetitionTarget | null>(null);
-  const [pendingId, setPendingId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const rows = data ?? [];
   const search = query.trim().toLowerCase();
@@ -199,20 +208,35 @@ export default function CompsPage() {
     setPage(0);
   };
 
-  const listingAction = async (listing: CompetitionListing, action: "current" | "index") => {
-    setPendingId(listing.id);
+  /** Both tabs show template state, so both lists are re-read. */
+  const refreshAll = async () => {
+    await Promise.all([mutate(), mutateCache("competition-templates")]);
+  };
+
+  const retryIndex = async (listing: CompetitionListing) => {
+    setBusy(true);
     try {
-      const result = await competitionAction<{ current?: boolean; index_status?: string }>(action, {
-        listing_id: listing.id,
-        ...(action === "current" ? { current: !listing.current } : {}),
-      });
-      if (action === "index" && result.index_status === "pending") toast.error("Pinecone sync is still pending.");
-      else toast.success(action === "index" ? "Competition indexed in Pinecone." : result.current ? "Competition activated." : "Competition deactivated.");
+      const result = await competitionAction<{ index_status: string }>("index", { listing_id: listing.id });
+      if (result.index_status === "pending") toast.error("Pinecone sync is still pending.");
+      else toast.success("Competition indexed in Pinecone.");
       await mutate();
     } catch (err) {
       toast.error((err as Error).message || "The listing could not be updated.");
     } finally {
-      setPendingId(null);
+      setBusy(false);
+    }
+  };
+
+  const toggleTemplate = async (t: CompetitionTemplate) => {
+    setBusy(true);
+    try {
+      const updated = await changeTemplate(t.id, { active: !t.active });
+      toast.success(updated.active ? "Template activated." : "Template deactivated.");
+      await Promise.all([refreshAll(), mutateCache(["competition-template", t.id])]);
+    } catch (err) {
+      toast.error((err as Error).message || "The template could not be updated.");
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -232,7 +256,7 @@ export default function CompsPage() {
 
       <Tabs label="Comps view" tabs={{ masterlist: "Masterlist", templates: "Templates" }} value={tab} onChange={setTab} />
 
-      {tab === "templates" && <TemplateList onView={setTemplate} />}
+      {tab === "templates" && <TemplateList onView={setTemplate} onToggle={(t) => void toggleTemplate(t)} canManage={canManage} busy={busy} />}
 
       {tab === "masterlist" && data && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
@@ -309,7 +333,7 @@ export default function CompsPage() {
                       <span className="text-xs font-medium text-accent md:text-right">{open ? "Close" : "Details"}</span>
                     </button>
                     {open && (
-                      <Details row={row} canManage={canManage} pendingId={pendingId} onSelect={setTarget} onViewTemplate={setTemplate} onListingAction={(l, a) => void listingAction(l, a)} />
+                      <Details row={row} canManage={canManage} busy={busy} onSelect={setTarget} onViewTemplate={setTemplate} onRetryIndex={(l) => void retryIndex(l)} onToggleTemplate={(t) => void toggleTemplate(t)} />
                     )}
                   </li>
                 );
@@ -332,7 +356,7 @@ export default function CompsPage() {
         )}
       </Panel>}
 
-      {template && <TemplateDialog template={template} onClose={() => setTemplate(null)} />}
+      {template && <TemplateDialog template={template} canManage={canManage} onClose={() => setTemplate(null)} onSaved={refreshAll} />}
       {target && (
         <CompetitionDialog
           target={target}
@@ -341,7 +365,7 @@ export default function CompsPage() {
             setTarget(null);
             if (pending) toast.info(message, { description: "Pinecone sync is pending. Retry it from the listing's details." });
             else toast.success(message);
-            void mutate();
+            void refreshAll();
           }}
         />
       )}
