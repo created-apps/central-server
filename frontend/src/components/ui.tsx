@@ -173,8 +173,23 @@ export function Toaster() {
     () => toasts,
     () => toasts,
   );
+  // An open dialog covers everything below the browser's top layer, so the
+  // toasts live there too, and are raised again above it for each new one.
+  const ref = useRef<HTMLDivElement>(null);
+  const newest = list[list.length - 1]?.id;
+  useEffect(() => {
+    const el = ref.current;
+    if (!el?.showPopover) return;
+    if (el.matches(":popover-open")) el.hidePopover();
+    el.showPopover();
+  }, [newest]);
   return (
-    <div aria-live="polite" className="fixed inset-x-4 bottom-4 z-50 flex flex-col items-end gap-2 sm:left-auto sm:w-96">
+    <div
+      ref={ref}
+      popover="manual"
+      aria-live="polite"
+      className="fixed inset-x-4 top-auto bottom-4 z-50 m-0 flex w-auto flex-col items-end gap-2 overflow-visible border-0 bg-transparent p-0 text-fg sm:left-auto sm:w-96"
+    >
       {list.map((t) => (
         <div
           key={t.id}
@@ -234,7 +249,19 @@ export function Panel({ title, action, className, children }: { title?: React.Re
 }
 
 /** A row of pill tabs. The caller renders the chosen panel. */
-export function Tabs<T extends string>({ label, tabs, value, onChange }: { label: string; tabs: Record<T, string>; value: T; onChange: (value: T) => void }) {
+export function Tabs<T extends string>({
+  label,
+  tabs,
+  value,
+  onChange,
+  disabled,
+}: {
+  label: string;
+  tabs: Partial<Record<T, string>>;
+  value: T;
+  onChange: (value: T) => void;
+  disabled?: boolean;
+}) {
   return (
     <div role="group" aria-label={label} className="inline-flex gap-1 rounded-full bg-soft p-1">
       {(Object.keys(tabs) as T[]).map((key) => (
@@ -242,8 +269,9 @@ export function Tabs<T extends string>({ label, tabs, value, onChange }: { label
           key={key}
           type="button"
           aria-pressed={value === key}
+          disabled={disabled}
           onClick={() => onChange(key)}
-          className={cx("rounded-full px-4 py-1.5 text-sm font-medium transition-colors", value === key ? "bg-accent text-on-accent" : "text-muted hover:text-fg")}
+          className={cx("rounded-full px-4 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60", value === key ? "bg-accent text-on-accent" : "text-muted hover:text-fg")}
         >
           {tabs[key]}
         </button>

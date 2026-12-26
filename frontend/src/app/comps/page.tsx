@@ -4,6 +4,7 @@ import { useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { useIsAdmin } from "@/components/AuthProvider";
 import { CompetitionDialog } from "@/components/comps/CompetitionDialog";
+import { RecordDialog } from "@/components/comps/RecordDialog";
 import { TemplateDialog, TemplateList } from "@/components/comps/Templates";
 import { Badge, Button, PageHeader, Panel, StatCard, Tabs, toast } from "@/components/ui";
 import {
@@ -64,7 +65,8 @@ function TemplateStatus({ row }: { row: MasterlistRow }) {
   );
 }
 
-function Details({
+/** The COSMIC listings and LMS templates matched to one competition, with their actions. */
+function LinkedRecords({
   row,
   canManage,
   busy,
@@ -82,9 +84,9 @@ function Details({
   onToggleTemplate: (template: CompetitionTemplate) => void;
 }) {
   const website = websiteHref(row.source.official_url);
-  const card = "flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-card px-4 py-3";
+  const card = "flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line px-4 py-3";
   return (
-    <div className="mb-3 grid gap-5 rounded-2xl bg-soft p-4 lg:grid-cols-2">
+    <div className="grid gap-5 sm:grid-cols-2">
       <div className="space-y-2">
         <h3 className="text-sm font-semibold">COSMIC listings</h3>
         {!row.listings.length && <p className="text-sm text-muted">No listing matches this entry.</p>}
@@ -180,11 +182,13 @@ export default function CompsPage() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [page, setPage] = useState(0);
-  const [expanded, setExpanded] = useState<string | null>(null);
+  const [details, setDetails] = useState<MasterlistRow | null>(null);
   const [target, setTarget] = useState<CompetitionTarget | null>(null);
   const [busy, setBusy] = useState(false);
 
   const rows = data ?? [];
+  // The open window keeps its competition; its linked records stay current.
+  const linked = details && (rows.find((r) => r.key === details.key) ?? details);
   const search = query.trim().toLowerCase();
   const visible = rows.filter((row) => {
     if (search) {
@@ -310,34 +314,27 @@ export default function CompsPage() {
         {visible.length > 0 && (
           <>
             <ul className="divide-y divide-line">
-              {visible.slice(start, start + PAGE_SIZE).map((row) => {
-                const open = expanded === row.key;
-                return (
-                  <li key={row.key}>
-                    <button
-                      type="button"
-                      aria-expanded={open}
-                      onClick={() => setExpanded(open ? null : row.key)}
-                      className="-mx-2 grid w-[calc(100%+1rem)] gap-2 rounded-2xl px-2 py-3 text-left hover:bg-soft md:grid-cols-[minmax(0,1fr)_13rem_15rem_4.5rem] md:items-center"
-                    >
-                      <span className="min-w-0">
-                        <span className="block text-sm font-medium">{row.source.name}</span>
-                        {row.source.cycle && <span className="block text-xs text-muted">{row.source.cycle}</span>}
-                      </span>
-                      <div>
-                        <ListingStatus listings={row.listings} />
-                      </div>
-                      <div>
-                        <TemplateStatus row={row} />
-                      </div>
-                      <span className="text-xs font-medium text-accent md:text-right">{open ? "Close" : "Details"}</span>
-                    </button>
-                    {open && (
-                      <Details row={row} canManage={canManage} busy={busy} onSelect={setTarget} onViewTemplate={setTemplate} onRetryIndex={(l) => void retryIndex(l)} onToggleTemplate={(t) => void toggleTemplate(t)} />
-                    )}
-                  </li>
-                );
-              })}
+              {visible.slice(start, start + PAGE_SIZE).map((row) => (
+                <li key={row.key}>
+                  <button
+                    type="button"
+                    onClick={() => setDetails(row)}
+                    className="-mx-2 grid w-[calc(100%+1rem)] gap-2 rounded-2xl px-2 py-3 text-left hover:bg-soft md:grid-cols-[minmax(0,1fr)_13rem_15rem_5.5rem] md:items-center"
+                  >
+                    <span className="min-w-0">
+                      <span className="block text-sm font-medium">{row.source.name}</span>
+                      {row.source.cycle && <span className="block text-xs text-muted">{row.source.cycle}</span>}
+                    </span>
+                    <div>
+                      <ListingStatus listings={row.listings} />
+                    </div>
+                    <div>
+                      <TemplateStatus row={row} />
+                    </div>
+                    <span className="text-xs font-medium text-accent md:text-right">View details</span>
+                  </button>
+                </li>
+              ))}
             </ul>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm">
               <span className="text-xs text-muted">
@@ -356,6 +353,31 @@ export default function CompsPage() {
         )}
       </Panel>}
 
+      {details && linked && (
+        <RecordDialog
+          row={details}
+          canManage={canManage}
+          onClose={() => setDetails(null)}
+          onSaved={() => void refreshAll()}
+          linkedRecords={
+            <LinkedRecords
+              row={linked}
+              canManage={canManage}
+              busy={busy}
+              onSelect={(t) => {
+                setDetails(null);
+                setTarget(t);
+              }}
+              onViewTemplate={(t) => {
+                setDetails(null);
+                setTemplate(t);
+              }}
+              onRetryIndex={(l) => void retryIndex(l)}
+              onToggleTemplate={(t) => void toggleTemplate(t)}
+            />
+          }
+        />
+      )}
       {template && <TemplateDialog template={template} canManage={canManage} onClose={() => setTemplate(null)} onSaved={refreshAll} />}
       {target && (
         <CompetitionDialog
