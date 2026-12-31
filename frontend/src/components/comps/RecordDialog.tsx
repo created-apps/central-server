@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { Badge, Button, Dialog, Field, Tabs, inputClass, toast } from "@/components/ui";
 import { fetchListing, saveListing, websiteHref, type CompetitionListing, type ListingDetail, type ListingFields, type MasterlistRow } from "@/lib/comps";
@@ -199,6 +199,7 @@ function ListingForm({
 
   return (
     <form id={id} onSubmit={save} className="space-y-4">
+      <p className="text-sm text-muted">Changes are saved in COSMIC and synced to Pinecone.</p>
       {GROUPS.map(({ title, fields }) => (
         <fieldset key={title} disabled={saving} className="grid min-w-0 gap-3 rounded-2xl border border-line px-4 pt-2 pb-4 sm:grid-cols-2">
           <legend className="px-1 text-sm font-semibold">{title}</legend>
@@ -227,11 +228,30 @@ function ListingForm({
 
 const listingKey = (id: string) => ["competition-listing", id];
 
-function ListingView({ listing, canManage, onEdit }: { listing: CompetitionListing; canManage: boolean; onEdit: (listing: ListingDetail) => void }) {
+function ListingView({
+  listing,
+  canManage,
+  busy,
+  autoEdit,
+  onEdit,
+  onRetryIndex,
+}: {
+  listing: CompetitionListing;
+  canManage: boolean;
+  busy: boolean;
+  /** Go straight to the editor once the latest values have loaded. */
+  autoEdit: boolean;
+  onEdit: (listing: ListingDetail) => void;
+  onRetryIndex: (listing: CompetitionListing) => void;
+}) {
   const { data, error, isLoading, isValidating, mutate } = useSWR(listingKey(listing.id), () => fetchListing(listing.id));
+  const opening = autoEdit && !error;
+  useEffect(() => {
+    if (opening && data && !isValidating) onEdit(data);
+  }, [opening, data, isValidating, onEdit]);
   return (
     <div className="space-y-4">
-      {isLoading && (
+      {(isLoading || opening) && (
         <p role="status" className="text-sm text-muted">
           Loading COSMIC listing…
         </p>
@@ -244,18 +264,26 @@ function ListingView({ listing, canManage, onEdit }: { listing: CompetitionListi
           </Button>
         </div>
       )}
-      {data && (
+      {data && !opening && (
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <Badge className="bg-soft">{data.region}</Badge>
               <Badge className={data.current ? "bg-done/15 text-done" : "bg-soft text-muted"}>{data.current ? "Current listing" : "Non-current listing"}</Badge>
-              {data.masterlist_index_status === "pending" && <Badge className={AMBER}>Index pending</Badge>}
+              {data.masterlist_index_status === "pending" && <Badge className={AMBER}>Pinecone sync pending</Badge>}
+              {data.masterlist_index_status === "indexed" && <Badge className="bg-done/15 text-done">Synced to Pinecone</Badge>}
             </div>
             {canManage && (
-              <Button size="sm" disabled={isValidating} onClick={() => onEdit(data)}>
-                Edit listing
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                {data.masterlist_index_status === "pending" && (
+                  <Button size="sm" disabled={busy} onClick={() => onRetryIndex(listing)}>
+                    Retry Pinecone sync
+                  </Button>
+                )}
+                <Button size="sm" disabled={busy || isValidating} onClick={() => onEdit(data)}>
+                  Edit listing
+                </Button>
+              </div>
             )}
           </div>
           <Facts record={data} urls={data.official_urls} />
@@ -272,15 +300,22 @@ function ListingView({ listing, canManage, onEdit }: { listing: CompetitionListi
 export function RecordDialog({
   row,
   canManage,
+  startEditing,
+  busy,
   linkedRecords,
   onClose,
   onSaved,
+  onRetryIndex,
 }: {
   row: MasterlistRow;
   canManage: boolean;
+  /** Open on the editor. With several listings, the admin picks one first. */
+  startEditing: boolean;
+  busy: boolean;
   linkedRecords: React.ReactNode;
   onClose: () => void;
   onSaved: () => void;
+  onRetryIndex: (listing: CompetitionListing) => void;
 }) {
   const { mutate } = useSWRConfig();
   const formId = useId();
@@ -289,6 +324,7 @@ export function RecordDialog({
   const [tab, setTab] = useState<"listing" | "masterlist" | "linked">(row.listings.length ? "listing" : onMasterlist ? "masterlist" : "linked");
   // The values and revision being edited, kept as they were when editing began.
   const [editing, setEditing] = useState<ListingDetail | null>(null);
+  const [autoEdit, setAutoEdit] = useState(canManage && startEditing && row.listings.length === 1);
   const [saving, setSaving] = useState(false);
   const listing = row.listings.find((l) => l.id === listingId);
 
@@ -315,7 +351,7 @@ export function RecordDialog({
               Discard changes
             </Button>
             <Button variant="primary" type="submit" form={formId} disabled={saving}>
-              {saving ? "Saving…" : "Save listing"}
+              {saving ? "Saving…" : "Save and sync"}
             </Button>
           </>
         ) : (
@@ -328,7 +364,10 @@ export function RecordDialog({
         disabled={editing !== null}
         tabs={{ ...(row.listings.length ? { listing: "COSMIC listing" } : {}), ...(onMasterlist ? { masterlist: "Masterlist entry" } : {}), linked: "Linked records" }}
         value={tab}
-        onChange={setTab}
+        onChange={(next) => {
+          setAutoEdit(false);
+          setTab(next);
+        }}
       />
       {tab === "listing" && listing && (
         <>
@@ -354,12 +393,24 @@ export function RecordDialog({
                 void mutate(listingKey(updated.id), updated, { revalidate: false });
                 setEditing(null);
                 onSaved();
-                if (updated.masterlist_index_status === "pending") toast.info("Listing saved in COSMIC.", { description: "Pinecone sync is pending. Retry it from Linked records." });
-                else toast.success("Listing saved in COSMIC.");
+                if (updated.masterlist_index_status === "indexed") toast.success("Listing saved in COSMIC and synced to Pinecone.");
+                else if (updated.masterlist_index_status === "pending") toast.info("Listing saved in COSMIC.", { description: "Pinecone sync is pending." });
+                else toast.info("Listing saved in COSMIC.", { description: "Pinecone sync status is unavailable." });
               }}
             />
           ) : (
-            <ListingView key={listing.id} listing={listing} canManage={canManage} onEdit={setEditing} />
+            <ListingView
+              key={listing.id}
+              listing={listing}
+              canManage={canManage}
+              busy={busy}
+              autoEdit={autoEdit}
+              onEdit={(latest) => {
+                setAutoEdit(false);
+                setEditing(latest);
+              }}
+              onRetryIndex={onRetryIndex}
+            />
           )}
         </>
       )}

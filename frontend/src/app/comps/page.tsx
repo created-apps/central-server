@@ -95,7 +95,7 @@ function LinkedRecords({
             <div className="min-w-0">
               <p className="text-sm font-medium">{l.name}</p>
               <p className="text-xs text-muted">
-                {[l.region, l.cycle, l.current ? "Current listing" : "Non-current listing", l.matched_by === "Created here" ? l.matched_by : `Matched by ${l.matched_by.toLowerCase()}`]
+                {[l.region, l.cycle, l.current ? "Current listing" : "Non-current listing", ["Cosmic listing", "Created here"].includes(l.matched_by) ? "COSMIC listing" : `Matched by ${l.matched_by.toLowerCase()}`]
                   .filter(Boolean)
                   .join(" · ")}
               </p>
@@ -182,13 +182,13 @@ export default function CompsPage() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [page, setPage] = useState(0);
-  const [details, setDetails] = useState<MasterlistRow | null>(null);
+  const [details, setDetails] = useState<{ row: MasterlistRow; startEditing: boolean } | null>(null);
   const [target, setTarget] = useState<CompetitionTarget | null>(null);
   const [busy, setBusy] = useState(false);
 
   const rows = data ?? [];
   // The open window keeps its competition; its linked records stay current.
-  const linked = details && (rows.find((r) => r.key === details.key) ?? details);
+  const linked = details && (rows.find((r) => r.key === details.row.key) ?? details.row);
   const search = query.trim().toLowerCase();
   const visible = rows.filter((row) => {
     if (search) {
@@ -223,7 +223,7 @@ export default function CompsPage() {
       const result = await competitionAction<{ index_status: string }>("index", { listing_id: listing.id });
       if (result.index_status === "pending") toast.error("Pinecone sync is still pending.");
       else toast.success("Competition indexed in Pinecone.");
-      await mutate();
+      await Promise.all([mutate(), mutateCache(["competition-listing", listing.id])]);
     } catch (err) {
       toast.error((err as Error).message || "The listing could not be updated.");
     } finally {
@@ -315,11 +315,11 @@ export default function CompsPage() {
           <>
             <ul className="divide-y divide-line">
               {visible.slice(start, start + PAGE_SIZE).map((row) => (
-                <li key={row.key}>
+                <li key={row.key} className="flex flex-col gap-1 pb-3 md:flex-row md:items-center md:pb-0">
                   <button
                     type="button"
-                    onClick={() => setDetails(row)}
-                    className="-mx-2 grid w-[calc(100%+1rem)] gap-2 rounded-2xl px-2 py-3 text-left hover:bg-soft md:grid-cols-[minmax(0,1fr)_13rem_15rem_5.5rem] md:items-center"
+                    onClick={() => setDetails({ row, startEditing: false })}
+                    className="-mx-2 grid min-w-0 flex-1 gap-2 rounded-2xl px-2 py-3 text-left hover:bg-soft md:grid-cols-[minmax(0,1fr)_13rem_15rem_5.5rem] md:items-center"
                   >
                     <span className="min-w-0">
                       <span className="block text-sm font-medium">{row.source.name}</span>
@@ -333,6 +333,21 @@ export default function CompsPage() {
                     </div>
                     <span className="text-xs font-medium text-accent md:text-right">View details</span>
                   </button>
+                  {/* Kept as an empty column without a listing, so the rows line up. */}
+                  {canManage && (
+                    <div className="empty:hidden md:w-28 md:shrink-0 md:text-right md:empty:block">
+                      {row.listings.length > 0 && (
+                        <Button
+                          size="sm"
+                          disabled={busy}
+                          aria-label={`Edit ${row.listings.length === 1 ? "listing" : "listings"} for ${row.source.name}`}
+                          onClick={() => setDetails({ row, startEditing: true })}
+                        >
+                          {row.listings.length === 1 ? "Edit listing" : "Edit listings"}
+                        </Button>
+                      )}
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
@@ -355,7 +370,10 @@ export default function CompsPage() {
 
       {details && linked && (
         <RecordDialog
-          row={details}
+          row={details.row}
+          startEditing={details.startEditing}
+          busy={busy}
+          onRetryIndex={(l) => void retryIndex(l)}
           canManage={canManage}
           onClose={() => setDetails(null)}
           onSaved={() => void refreshAll()}
